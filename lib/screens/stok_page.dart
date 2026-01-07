@@ -1,3 +1,5 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+
 import 'package:flutter/material.dart';
 import '../database/db_helper.dart';
 
@@ -26,18 +28,18 @@ class _StokPageState extends State<StokPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Riwayat Stok')),
+      appBar: AppBar(title: Text('Riwayat Stok')),
       body: stokList.isEmpty
-          ? const Center(child: Text('Belum ada data riwayat stok'))
+          ? Center(child: Text('Belum ada data riwayat stok'))
           : ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16),
               itemCount: stokList.length,
               itemBuilder: (context, index) {
                 final stok = stokList[index];
                 final isMasuk = stok['jenis_perubahan'] == 'masuk';
                 
                 return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
+                  margin: EdgeInsets.only(bottom: 12),
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: isMasuk ? Colors.green : Colors.red,
@@ -48,7 +50,7 @@ class _StokPageState extends State<StokPage> {
                     ),
                     title: Text(
                       stok['nama_obat'],
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +72,7 @@ class _StokPageState extends State<StokPage> {
             MaterialPageRoute(builder: (_) => const StokFormPage()),
           ).then((_) => _loadStok());
         },
-        child: const Icon(Icons.add),
+        child: Icon(Icons.add),
       ),
     );
   }
@@ -91,7 +93,6 @@ class _StokFormPageState extends State<StokFormPage> {
   String tipe = 'masuk';
   List<Map<String, dynamic>> obatList = [];
   
-  // PERBAIKAN: Gunakan ID (int) bukan Map agar Dropdown tidak Error
   int? selectedObatId; 
 
   @override
@@ -116,20 +117,19 @@ class _StokFormPageState extends State<StokFormPage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || selectedObatId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lengkapi form!')),
+        SnackBar(content: Text('Lengkapi form!')),
       );
       return;
     }
 
     final jumlah = int.parse(_jumlahCtrl.text);
     
-    // Cari data obat terpilih di list untuk cek stok
     final obatTerpilih = obatList.firstWhere((o) => o['id'] == selectedObatId);
     final stokSekarang = obatTerpilih['stok'] as int;
 
     if (tipe == 'keluar' && jumlah > stokSekarang) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Stok tidak mencukupi!')),
+        SnackBar(content: Text('Stok tidak mencukupi!')),
       );
       return;
     }
@@ -144,7 +144,7 @@ class _StokFormPageState extends State<StokFormPage> {
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Stok berhasil diperbarui')),
+          SnackBar(content: Text('Stok berhasil diperbarui')),
         );
       }
     } catch (e) {
@@ -159,19 +159,18 @@ class _StokFormPageState extends State<StokFormPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah/Kurangi Stok')),
+      appBar: AppBar(title: Text('Tambah/Kurangi Stok')),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16),
           children: [
-            // PERBAIKAN: Dropdown menggunakan ID (int) sebagai value
             DropdownButtonFormField<int>(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Pilih Obat',
                 border: OutlineInputBorder(),
               ),
-              value: selectedObatId,
+              initialValue: selectedObatId,
               items: obatList.map((o) {
                 return DropdownMenuItem<int>(
                   value: o['id'] as int,
@@ -181,9 +180,9 @@ class _StokFormPageState extends State<StokFormPage> {
               onChanged: (v) => setState(() => selectedObatId = v),
               validator: (v) => v == null ? 'Pilih obat' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             SegmentedButton<String>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: 'masuk',
                   label: Text('Masuk'),
@@ -198,10 +197,10 @@ class _StokFormPageState extends State<StokFormPage> {
               selected: {tipe},
               onSelectionChanged: (v) => setState(() => tipe = v.first),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _jumlahCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Jumlah',
                 border: OutlineInputBorder(),
               ),
@@ -213,20 +212,20 @@ class _StokFormPageState extends State<StokFormPage> {
                 return null;
               },
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _keteranganCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Keterangan (Opsional)',
                 border: OutlineInputBorder(),
               ),
               maxLines: 2,
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
             ElevatedButton(
               onPressed: _save,
-              style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16)),
-              child: const Text('SIMPAN PERUBAHAN STOK'),
+              style: ElevatedButton.styleFrom(padding: EdgeInsets.all(16)),
+              child: Text('SIMPAN PERUBAHAN STOK'),
             ),
           ],
         ),

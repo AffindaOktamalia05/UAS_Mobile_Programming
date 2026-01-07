@@ -1,258 +1,328 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+
+import 'package:hive_flutter/hive_flutter.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
-  static Database? _database;
-
-  factory DatabaseHelper() {
-    return _instance;
-  }
-
+  factory DatabaseHelper() => _instance;
   DatabaseHelper._internal();
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDatabase();
-    return _database!;
-  }
+  static const String _obatBox = 'apotek_obat';
+  static const String _transaksiBox = 'apotek_transaksi';
+  static const String _detailTransaksiBox = 'apotek_detail_transaksi';
+  static const String _laporanStokBox = 'apotek_laporan_stok';
 
-  Future<Database> _initDatabase() async {
-    String path = join(await getDatabasesPath(), 'apotek.db');
-    return await openDatabase(
-      path,
-      version: 1,
-      onCreate: _onCreate,
-    );
-  }
+  bool _initialized = false;
 
-  Future<void> _onCreate(Database db, int version) async {
-    // Tabel Obat
-    await db.execute('''
-      CREATE TABLE obat(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        kode_obat TEXT UNIQUE NOT NULL,
-        nama_obat TEXT NOT NULL,
-        kategori TEXT NOT NULL,
-        harga REAL NOT NULL,
-        stok INTEGER NOT NULL,
-        satuan TEXT NOT NULL,
-        deskripsi TEXT,
-        tanggal_kadaluarsa TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )
-    ''');
-
-    // Tabel Transaksi
-    await db.execute('''
-      CREATE TABLE transaksi(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        no_transaksi TEXT UNIQUE NOT NULL,
-        tanggal TEXT NOT NULL,
-        kasir TEXT NOT NULL,
-        total REAL NOT NULL,
-        bayar REAL NOT NULL,
-        kembalian REAL NOT NULL,
-        created_at TEXT NOT NULL
-      )
-    ''');
-
-    // Tabel Detail Transaksi
-    await db.execute('''
-      CREATE TABLE detail_transaksi(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        transaksi_id INTEGER NOT NULL,
-        obat_id INTEGER NOT NULL,
-        nama_obat TEXT NOT NULL,
-        jumlah INTEGER NOT NULL,
-        harga REAL NOT NULL,
-        subtotal REAL NOT NULL,
-        FOREIGN KEY (transaksi_id) REFERENCES transaksi (id) ON DELETE CASCADE,
-        FOREIGN KEY (obat_id) REFERENCES obat (id) ON DELETE CASCADE
-      )
-    ''');
-
-    // Tabel Laporan Stok
-    await db.execute('''
-      CREATE TABLE laporan_stok(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        obat_id INTEGER NOT NULL,
-        kode_obat TEXT NOT NULL,
-        nama_obat TEXT NOT NULL,
-        jenis_perubahan TEXT NOT NULL,
-        jumlah INTEGER NOT NULL,
-        stok_sebelum INTEGER NOT NULL,
-        stok_sesudah INTEGER NOT NULL,
-        keterangan TEXT,
-        tanggal TEXT NOT NULL,
-        FOREIGN KEY (obat_id) REFERENCES obat (id) ON DELETE CASCADE
-      )
-    ''');
-
-    // Insert data sample obat
-    await db.insert('obat', {
-      'kode_obat': 'OBT001',
-      'nama_obat': 'Paracetamol 500mg',
-      'kategori': 'Analgesik',
-      'harga': 5000.0,
-      'stok': 100,
-      'satuan': 'Strip',
-      'deskripsi': 'Obat pereda nyeri dan penurun panas',
-      'tanggal_kadaluarsa': '2025-12-31',
-      'created_at': DateTime.now().toIso8601String(),
-      'updated_at': DateTime.now().toIso8601String(),
-    });
-
-    await db.insert('obat', {
-      'kode_obat': 'OBT002',
-      'nama_obat': 'Amoxicillin 500mg',
-      'kategori': 'Antibiotik',
-      'harga': 15000.0,
-      'stok': 50,
-      'satuan': 'Strip',
-      'deskripsi': 'Antibiotik untuk infeksi bakteri',
-      'tanggal_kadaluarsa': '2025-06-30',
-      'created_at': DateTime.now().toIso8601String(),
-      'updated_at': DateTime.now().toIso8601String(),
-    });
-
-    await db.insert('obat', {
-      'kode_obat': 'OBT003',
-      'nama_obat': 'Vitamin C 1000mg',
-      'kategori': 'Vitamin',
-      'harga': 25000.0,
-      'stok': 75,
-      'satuan': 'Botol',
-      'deskripsi': 'Suplemen vitamin C untuk daya tahan tubuh',
-      'tanggal_kadaluarsa': '2026-03-31',
-      'created_at': DateTime.now().toIso8601String(),
-      'updated_at': DateTime.now().toIso8601String(),
-    });
-  }
-
-  // CRUD Operations untuk Obat
-  Future<int> insertObat(Map<String, dynamic> obat) async {
-    Database db = await database;
-    return await db.insert('obat', obat);
-  }
-
-  Future<List<Map<String, dynamic>>> getAllObat() async {
-    Database db = await database;
-    return await db.query('obat', orderBy: 'nama_obat ASC');
-  }
-
-  Future<Map<String, dynamic>?> getObatById(int id) async {
-    Database db = await database;
-    List<Map<String, dynamic>> results = await db.query(
-      'obat',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    return results.isNotEmpty ? results.first : null;
-  }
-
-  Future<int> updateObat(int id, Map<String, dynamic> obat) async {
-    Database db = await database;
-    return await db.update('obat', obat, where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<int> deleteObat(int id) async {
-    Database db = await database;
-    return await db.delete('obat', where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<List<Map<String, dynamic>>> searchObat(String keyword) async {
-    Database db = await database;
-    return await db.query(
-      'obat',
-      where: 'nama_obat LIKE ? OR kode_obat LIKE ?',
-      whereArgs: ['%$keyword%', '%$keyword%'],
-      orderBy: 'nama_obat ASC',
-    );
-  }
-
-  // CRUD Operations untuk Transaksi
-  Future<int> insertTransaksi(Map<String, dynamic> transaksi) async {
-    Database db = await database;
-    return await db.insert('transaksi', transaksi);
-  }
-
-  Future<int> insertDetailTransaksi(Map<String, dynamic> detail) async {
-    Database db = await database;
-    return await db.insert('detail_transaksi', detail);
-  }
-
-  Future<List<Map<String, dynamic>>> getAllTransaksi() async {
-    Database db = await database;
-    return await db.query('transaksi', orderBy: 'tanggal DESC');
-  }
-
-  Future<List<Map<String, dynamic>>> getDetailTransaksi(int transaksiId) async {
-    Database db = await database;
-    return await db.query(
-      'detail_transaksi',
-      where: 'transaksi_id = ?',
-      whereArgs: [transaksiId],
-    );
-  }
-
-  // CRUD Operations untuk Laporan Stok
-  Future<int> insertLaporanStok(Map<String, dynamic> laporan) async {
-    Database db = await database;
-    return await db.insert('laporan_stok', laporan);
-  }
-
-  Future<List<Map<String, dynamic>>> getAllLaporanStok() async {
-    Database db = await database;
-    return await db.query('laporan_stok', orderBy: 'tanggal DESC');
-  }
-
-  Future<List<Map<String, dynamic>>> getLaporanStokByDate(
-      String startDate, String endDate) async {
-    Database db = await database;
-    return await db.query(
-      'laporan_stok',
-      where: 'tanggal BETWEEN ? AND ?',
-      whereArgs: [startDate, endDate],
-      orderBy: 'tanggal DESC',
-    );
-  }
-
-  // Utility: Update stok obat
-  Future<void> updateStokObat(int obatId, int jumlah, String jenis) async {
-    Database db = await database;
-    Map<String, dynamic>? obat = await getObatById(obatId);
+  Future<void> init() async {
+    if (_initialized) return;
     
-    if (obat != null) {
-      int stokLama = obat['stok'];
-      int stokBaru = jenis == 'masuk' ? stokLama + jumlah : stokLama - jumlah;
-      
-      await db.update(
-        'obat',
-        {'stok': stokBaru, 'updated_at': DateTime.now().toIso8601String()},
-        where: 'id = ?',
-        whereArgs: [obatId],
-      );
-
-      // Insert laporan stok
-      await insertLaporanStok({
-        'obat_id': obatId,
-        'kode_obat': obat['kode_obat'],
-        'nama_obat': obat['nama_obat'],
-        'jenis_perubahan': jenis,
-        'jumlah': jumlah,
-        'stok_sebelum': stokLama,
-        'stok_sesudah': stokBaru,
-        'keterangan': jenis == 'masuk' ? 'Penambahan stok' : 'Pengurangan stok',
-        'tanggal': DateTime.now().toIso8601String(),
-      });
+    // Inisialisasi Hive untuk web
+    await Hive.initFlutter();
+    
+    // Buka semua boxes
+    await Hive.openBox(_obatBox);
+    await Hive.openBox(_transaksiBox);
+    await Hive.openBox(_detailTransaksiBox);
+    await Hive.openBox(_laporanStokBox);
+    
+    _initialized = true;
+    
+    // Insert sample data jika boxes masih kosong
+    final obatBox = Hive.box(_obatBox);
+    if (obatBox.isEmpty) {
+      await _insertSampleData();
     }
   }
 
-  // Close database
+  // Getter untuk compatibility dengan kode lama
+  Future<DatabaseHelper> get database async {
+    if (!_initialized) await init();
+    return this;
+  }
+
+  Future<void> _insertSampleData() async {
+    final obatBox = Hive.box(_obatBox);
+    final now = DateTime.now().toIso8601String();
+    
+    await obatBox.add({
+      'id': 1,
+      'kode_obat': 'OBT-001',
+      'nama_obat': 'Amoxicillin 500mg',
+      'kategori': 'Antibiotik',
+      'stok': 50,
+      'satuan': 'Strip',
+      'harga': 15000.0,
+      'tanggal_kadaluarsa': '2025-06-30',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await obatBox.add({
+      'id': 2,
+      'kode_obat': 'OBT-002',
+      'nama_obat': 'Paracetamol 500mg',
+      'kategori': 'Analgesik',
+      'stok': 100,
+      'satuan': 'Strip',
+      'harga': 5000.0,
+      'tanggal_kadaluarsa': '2025-12-31',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await obatBox.add({
+      'id': 3,
+      'kode_obat': 'OBT-003',
+      'nama_obat': 'Vitamin C 1000mg',
+      'kategori': 'Vitamin',
+      'stok': 75,
+      'satuan': 'Botol',
+      'harga': 25000.0,
+      'tanggal_kadaluarsa': '2026-03-31',
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  // OBAT METHODS
+  Future<List<Map<String, dynamic>>> getAllObat() async {
+    if (!_initialized) await init();
+    final box = Hive.box(_obatBox);
+    return box.values.map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<int> insertObat(Map<String, dynamic> obat) async {
+    if (!_initialized) await init();
+    final box = Hive.box(_obatBox);
+    
+    // Generate ID
+    final id = box.length + 1;
+    obat['id'] = id;
+    
+    await box.add(obat);
+    return id;
+  }
+
+  Future<int> updateObat(int id, Map<String, dynamic> obat) async {
+    if (!_initialized) await init();
+    final box = Hive.box(_obatBox);
+    
+    // Cari index berdasarkan ID
+    for (int i = 0; i < box.length; i++) {
+      final item = box.getAt(i);
+      if (item['id'] == id) {
+        obat['id'] = id;
+        await box.putAt(i, obat);
+        return 1;
+      }
+    }
+    return 0;
+  }
+
+  Future<int> deleteObat(int id) async {
+    if (!_initialized) await init();
+    final box = Hive.box(_obatBox);
+    
+    // Cari index berdasarkan ID
+    for (int i = 0; i < box.length; i++) {
+      final item = box.getAt(i);
+      if (item['id'] == id) {
+        await box.deleteAt(i);
+        return 1;
+      }
+    }
+    return 0;
+  }
+
+  // TRANSAKSI METHODS
+  Future<List<Map<String, dynamic>>> getAllTransaksi() async {
+    if (!_initialized) await init();
+    final box = Hive.box(_transaksiBox);
+    return box.values.map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<int> insertTransaksi(Map<String, dynamic> transaksi, List<Map<String, dynamic>> details) async {
+    if (!_initialized) await init();
+    final transaksiBox = Hive.box(_transaksiBox);
+    final detailBox = Hive.box(_detailTransaksiBox);
+    
+    // Generate ID transaksi
+    final transaksiId = transaksiBox.length + 1;
+    transaksi['id'] = transaksiId;
+    
+    // Insert transaksi
+    await transaksiBox.add(transaksi);
+    
+    // Insert details dan update stok
+    for (var detail in details) {
+      detail['transaksi_id'] = transaksiId;
+      detail['id'] = detailBox.length + 1;
+      await detailBox.add(detail);
+      
+      // Kurangi stok
+      final obatId = detail['obat_id'] as int;
+      final jumlah = detail['jumlah'] as int;
+      await updateStokObat(obatId, jumlah, 'keluar');
+    }
+    
+    return transaksiId;
+  }
+
+  Future<List<Map<String, dynamic>>> getDetailTransaksi(int transaksiId) async {
+    if (!_initialized) await init();
+    final box = Hive.box(_detailTransaksiBox);
+    
+    return box.values
+        .where((e) => e['transaksi_id'] == transaksiId)
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  // STOK METHODS
+  Future<void> updateStokObat(int obatId, int jumlah, String jenis) async {
+    if (!_initialized) await init();
+    final obatBox = Hive.box(_obatBox);
+    final stokBox = Hive.box(_laporanStokBox);
+    
+    // Cari obat
+    Map<String, dynamic>? obat;
+    int obatIndex = -1;
+    
+    for (int i = 0; i < obatBox.length; i++) {
+      final item = Map<String, dynamic>.from(obatBox.getAt(i));
+      if (item['id'] == obatId) {
+        obat = item;
+        obatIndex = i;
+        break;
+      }
+    }
+    
+    if (obat == null) return;
+    
+    final stokSebelum = obat['stok'] as int;
+    final stokSesudah = jenis == 'masuk' ? stokSebelum + jumlah : stokSebelum - jumlah;
+    
+    // Update stok
+    obat['stok'] = stokSesudah;
+    obat['updated_at'] = DateTime.now().toIso8601String();
+    await obatBox.putAt(obatIndex, obat);
+    
+    // Insert laporan stok
+    await stokBox.add({
+      'id': stokBox.length + 1,
+      'obat_id': obatId,
+      'nama_obat': obat['nama_obat'],
+      'jenis_perubahan': jenis,
+      'jumlah': jumlah,
+      'stok_sebelum': stokSebelum,
+      'stok_sesudah': stokSesudah,
+      'keterangan': jenis == 'masuk' ? 'Stok masuk' : 'Stok keluar',
+      'tanggal': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getAllLaporanStok() async {
+    if (!_initialized) await init();
+    final box = Hive.box(_laporanStokBox);
+    return box.values.map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  // Compatibility methods untuk query-like operations
+  Future<List<Map<String, dynamic>>> query(
+    String table, {
+    String? orderBy,
+    int? limit,
+    String? where,
+    List<dynamic>? whereArgs,
+  }) async {
+    if (!_initialized) await init();
+    
+    Box box;
+    switch (table) {
+      case 'obat':
+        box = Hive.box(_obatBox);
+        break;
+      case 'transaksi':
+        box = Hive.box(_transaksiBox);
+        break;
+      case 'detail_transaksi':
+        box = Hive.box(_detailTransaksiBox);
+        break;
+      case 'laporan_stok':
+        box = Hive.box(_laporanStokBox);
+        break;
+      default:
+        return [];
+    }
+    
+    var result = box.values.map((e) => Map<String, dynamic>.from(e)).toList();
+    
+    // Apply limit
+    if (limit != null && limit > 0) {
+      result = result.take(limit).toList();
+    }
+    
+    return result;
+  }
+
+  Future<int> insert(String table, Map<String, dynamic> data) async {
+    if (!_initialized) await init();
+    
+    Box box;
+    switch (table) {
+      case 'obat':
+        return await insertObat(data);
+      case 'transaksi':
+        box = Hive.box(_transaksiBox);
+        break;
+      case 'detail_transaksi':
+        box = Hive.box(_detailTransaksiBox);
+        break;
+      case 'laporan_stok':
+        box = Hive.box(_laporanStokBox);
+        break;
+      default:
+        return 0;
+    }
+    
+    final id = box.length + 1;
+    data['id'] = id;
+    await box.add(data);
+    return id;
+  }
+
+  Future<int> update(
+    String table,
+    Map<String, dynamic> data, {
+    String? where,
+    List<dynamic>? whereArgs,
+  }) async {
+    if (!_initialized) await init();
+    
+    if (table == 'obat' && where == 'id = ?' && whereArgs != null) {
+      return await updateObat(whereArgs[0] as int, data);
+    }
+    
+    return 0;
+  }
+
+  Future<int> delete(
+    String table, {
+    String? where,
+    List<dynamic>? whereArgs,
+  }) async {
+    if (!_initialized) await init();
+    
+    if (table == 'obat' && where == 'id = ?' && whereArgs != null) {
+      return await deleteObat(whereArgs[0] as int);
+    }
+    
+    return 0;
+  }
+
   Future<void> close() async {
-    Database db = await database;
-    await db.close();
+    await Hive.close();
+    _initialized = false;
   }
 }

@@ -9,14 +9,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
-  sqflite: ^2.3.3+1
-  path: ^1.9.0
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  shared_preferences: ^2.2.2
   intl: ^0.19.0
-  shared_preferences: ^2.3.2
-  sqflite_common_ffi_web: ^1.1.0
-  pdf: ^3.11.3
-  printing: ^5.14.2
+  pdf: ^3.10.4
+  printing: ^5.11.0
+  url_launcher: ^6.2.2  # 👈 TAMBAHKAN INI
 
 dev_dependencies:
   flutter_test:

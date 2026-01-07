@@ -1,3 +1,5 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+
 import 'package:flutter/material.dart';
 import '../database/db_helper.dart';
 
@@ -8,27 +10,42 @@ class ObatPage extends StatefulWidget {
   State<ObatPage> createState() => _ObatPageState();
 }
 
-class _ObatPageState extends State<ObatPage> {
+class _ObatPageState extends State<ObatPage> with WidgetsBindingObserver {
   List<Map<String, dynamic>> obatList = [];
   String searchQuery = '';
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadObat();
   }
 
-  // PERBAIKAN: Menggunakan DatabaseHelper().database dan nama kolom nama_obat
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // PERBAIKAN: Auto refresh ketika app kembali ke foreground (web tab aktif lagi)
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadObat();
+    }
+  }
+
   Future<void> _loadObat() async {
     final db = await DatabaseHelper().database;
     final data = await db.query('obat', orderBy: 'nama_obat ASC');
-    setState(() => obatList = data);
+    if (mounted) {
+      setState(() => obatList = data);
+    }
   }
 
   List<Map<String, dynamic>> get filteredObat {
     if (searchQuery.isEmpty) return obatList;
     return obatList.where((o) {
-      // PERBAIKAN: Menyesuaikan key ke 'nama_obat'
       final nama = o['nama_obat'].toString().toLowerCase();
       final kategori = o['kategori'].toString().toLowerCase();
       final query = searchQuery.toLowerCase();
@@ -40,29 +57,28 @@ class _ObatPageState extends State<ObatPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi'),
-        content: const Text('Hapus obat ini?'),
+        title: Text('Konfirmasi'),
+        content: Text('Hapus obat ini?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: Text('Batal'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: Text('Hapus', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
 
     if (confirm == true) {
-      // PERBAIKAN: Menggunakan DatabaseHelper().database
       final db = await DatabaseHelper().database;
       await db.delete('obat', where: 'id = ?', whereArgs: [id]);
-      _loadObat();
+      await _loadObat(); // Refresh data setelah hapus
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Obat berhasil dihapus')),
+          SnackBar(content: Text('Obat berhasil dihapus')),
         );
       }
     }
@@ -71,13 +87,13 @@ class _ObatPageState extends State<ObatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Data Obat')),
+      appBar: AppBar(title: Text('Data Obat')),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(16),
             child: TextField(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Cari Obat',
                 prefixIcon: Icon(Icons.search),
                 border: OutlineInputBorder(),
@@ -87,71 +103,78 @@ class _ObatPageState extends State<ObatPage> {
           ),
           Expanded(
             child: filteredObat.isEmpty
-                ? const Center(child: Text('Tidak ada data'))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: filteredObat.length,
-                    itemBuilder: (context, index) {
-                      final obat = filteredObat[index];
-                      final stok = obat['stok'] as int;
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: stok < 20 ? Colors.red : Colors.green,
-                            child: Text(
-                              stok.toString(),
-                              style: const TextStyle(color: Colors.white),
+                ? Center(child: Text('Tidak ada data'))
+                : RefreshIndicator(
+                    onRefresh: _loadObat,
+                    child: ListView.builder(
+                      padding: EdgeInsets.all(16),
+                      itemCount: filteredObat.length,
+                      itemBuilder: (context, index) {
+                        final obat = filteredObat[index];
+                        final stok = obat['stok'] as int;
+                        return Card(
+                          margin: EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: stok < 20 ? Colors.red : Colors.green,
+                              child: Text(
+                                stok.toString(),
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            title: Text(
+                              obat['nama_obat'],
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Kategori: ${obat['kategori']}'),
+                                Text('Harga: Rp ${(obat['harga'] as double).toStringAsFixed(0)}/${obat['satuan']}'),
+                                Text('Expired: ${obat['tanggal_kadaluarsa']}'),
+                              ],
+                            ),
+                            isThreeLine: true,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: Icon(Icons.edit, color: Colors.blue),
+                                  onPressed: () async {
+                                    await Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ObatFormPage(obat: obat),
+                                      ),
+                                    );
+                                    // Refresh setelah kembali dari edit
+                                    _loadObat();
+                                  },
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.delete, color: Colors.red),
+                                  onPressed: () => _deleteObat(obat['id']),
+                                ),
+                              ],
                             ),
                           ),
-                          title: Text(
-                            obat['nama_obat'], // PERBAIKAN: nama_obat
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Kategori: ${obat['kategori']}'),
-                              Text('Harga: Rp ${(obat['harga'] as double).toStringAsFixed(0)}/${obat['satuan']}'),
-                              Text('Expired: ${obat['tanggal_kadaluarsa']}'), // PERBAIKAN: tanggal_kadaluarsa
-                            ],
-                          ),
-                          isThreeLine: true,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.edit, color: Colors.blue),
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ObatFormPage(obat: obat),
-                                    ),
-                                  ).then((_) => _loadObat());
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete, color: Colors.red),
-                                onPressed: () => _deleteObat(obat['id']),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
+        onPressed: () async {
+          await Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const ObatFormPage()),
-          ).then((_) => _loadObat());
+            MaterialPageRoute(builder: (_) => ObatFormPage()),
+          );
+          // Refresh setelah kembali dari tambah
+          _loadObat();
         },
-        child: const Icon(Icons.add),
+        child: Icon(Icons.add),
       ),
     );
   }
@@ -177,7 +200,6 @@ class _ObatFormPageState extends State<ObatFormPage> {
   @override
   void initState() {
     super.initState();
-    // PERBAIKAN: Menyesuaikan key dengan nama kolom database
     _namaCtrl = TextEditingController(text: widget.obat?['nama_obat'] ?? '');
     _kategoriCtrl = TextEditingController(text: widget.obat?['kategori'] ?? '');
     _stokCtrl = TextEditingController(text: widget.obat?['stok']?.toString() ?? '0');
@@ -203,7 +225,6 @@ class _ObatFormPageState extends State<ObatFormPage> {
     final db = await DatabaseHelper().database;
     final now = DateTime.now().toIso8601String();
 
-    // PERBAIKAN: Map data disesuaikan dengan skema tabel DatabaseHelper
     final data = {
       'nama_obat': _namaCtrl.text,
       'kategori': _kategoriCtrl.text,
@@ -215,7 +236,6 @@ class _ObatFormPageState extends State<ObatFormPage> {
     };
 
     if (widget.obat == null) {
-      // Tambahkan field wajib untuk data baru
       data['kode_obat'] = 'OBT-${DateTime.now().millisecondsSinceEpoch}';
       data['created_at'] = now;
       await db.insert('obat', data);
@@ -224,7 +244,7 @@ class _ObatFormPageState extends State<ObatFormPage> {
     }
 
     if (mounted) {
-      Navigator.pop(context);
+      Navigator.pop(context, true); // Return true untuk indicate success
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Obat berhasil ${widget.obat == null ? "ditambahkan" : "diubah"}')),
       );
@@ -240,50 +260,50 @@ class _ObatFormPageState extends State<ObatFormPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16),
           children: [
             TextFormField(
               controller: _namaCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Obat', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Nama Obat', border: OutlineInputBorder()),
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _kategoriCtrl,
-              decoration: const InputDecoration(labelText: 'Kategori', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Kategori', border: OutlineInputBorder()),
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _stokCtrl,
-              decoration: const InputDecoration(labelText: 'Stok', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Stok', border: OutlineInputBorder()),
               keyboardType: TextInputType.number,
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _satuanCtrl,
-              decoration: const InputDecoration(labelText: 'Satuan', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Satuan', border: OutlineInputBorder()),
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _hargaCtrl,
-              decoration: const InputDecoration(labelText: 'Harga', prefixText: 'Rp ', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Harga', prefixText: 'Rp ', border: OutlineInputBorder()),
               keyboardType: TextInputType.number,
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             TextFormField(
               controller: _expiredCtrl,
-              decoration: const InputDecoration(labelText: 'Tanggal Expired (YYYY-MM-DD)', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Tanggal Expired (YYYY-MM-DD)', border: OutlineInputBorder()),
               validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
             ElevatedButton(
               onPressed: _save,
-              style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16)),
-              child: const Text('SIMPAN'),
+              style: ElevatedButton.styleFrom(padding: EdgeInsets.all(16)),
+              child: Text('SIMPAN'),
             ),
           ],
         ),

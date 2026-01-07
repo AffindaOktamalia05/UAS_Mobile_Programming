@@ -1,6 +1,8 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables, depend_on_referenced_packages
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intl/date_symbol_data_local.dart'; // Tambahkan untuk inisialisasi tanggal
+import 'package:intl/date_symbol_data_local.dart';
 import 'database/db_helper.dart';
 import 'screens/login_page.dart';
 import 'screens/home_page.dart';
@@ -9,12 +11,11 @@ void main() async {
   // Pastikan Flutter binding sudah diinisialisasi
   WidgetsFlutterBinding.ensureInitialized();
   
-  // 1. Inisialisasi data format tanggal untuk Indonesia (id_ID)
-  // Ini untuk memperbaiki error "Locale data has not been initialized" pada halaman Laporan
+  // Inisialisasi data format tanggal untuk Indonesia (id_ID)
   await initializeDateFormatting('id_ID', null); 
 
-  // Inisialisasi database
-  await DatabaseHelper().database;
+  // Inisialisasi database Hive
+  await DatabaseHelper().init();
   
   runApp(const MyApp());
 }
@@ -28,7 +29,7 @@ class MyApp extends StatelessWidget {
       title: 'Apotek Digital',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal), // Standar terbaru Material 3
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
       home: const SplashScreen(),
@@ -78,7 +79,7 @@ class _SplashScreenState extends State<SplashScreen> {
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: const [ // Menggunakan const untuk efisiensi memori
+          children: [
             Icon(
               Icons.local_pharmacy,
               size: 100,
